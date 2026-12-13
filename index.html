@@ -1,0 +1,1695 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Climb Log" />
+  <title>Climb Log — Weekly Climbing & Stability Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body { background-color: #0f172a; color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .check-bounce { transition: transform 0.15s ease; }
+    .check-bounce:active { transform: scale(0.92); }
+  </style>
+</head>
+<body class="min-h-screen pb-28 select-none">
+
+  <!-- Sticky Header -->
+  <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3">
+    <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+          <h1 class="text-base font-bold tracking-tight text-white">Climb Log</h1>
+        </div>
+        <p id="header-subtitle" class="text-xs text-slate-400 mt-0.5">KOT • Hooper’s Beta • Nordstick Pro</p>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <div class="text-right mr-1">
+          <div id="weekly-pct" class="text-xs font-bold text-emerald-400">0% Week</div>
+          <div class="w-20 h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1">
+            <div id="weekly-bar" class="h-full bg-emerald-400 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <button id="reset-week-btn" title="Reset Week Checkmarks" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 active:scale-95 transition">
+          Reset
+        </button>
+
+        <button id="open-settings-btn" title="Grades, Weights & Backup" aria-label="Settings" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 active:scale-95 transition">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+            <circle cx="12" cy="5" r="2"/>
+            <circle cx="12" cy="12" r="2"/>
+            <circle cx="12" cy="19" r="2"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Primary Mode Tabs: Workout | Day Focus | Full Week -->
+    <div class="max-w-2xl mx-auto mt-3 grid grid-cols-3 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+      <button data-view="workout" class="view-tab py-1.5 text-xs font-semibold rounded-lg transition">Workout</button>
+      <button data-view="day" class="view-tab py-1.5 text-xs font-semibold rounded-lg transition">Day Focus</button>
+      <button data-view="week" class="view-tab py-1.5 text-xs font-semibold rounded-lg transition">Full Week</button>
+    </div>
+
+    <!-- Day Selector Strip -->
+    <div id="day-strip" class="max-w-2xl mx-auto mt-2.5 flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main id="app-content" class="max-w-2xl mx-auto px-4 pt-4"></main>
+
+  <!-- Floating Timer Drawer (for Day Focus / Full Week quick timers) -->
+  <div id="timer-drawer" class="hidden fixed bottom-3 inset-x-3 z-40 max-w-2xl mx-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-3.5">
+    <div class="flex items-center justify-between gap-3">
+      <div>
+        <div id="drawer-timer-label" class="text-xs font-medium text-slate-400">Rest / Hold Timer</div>
+        <div id="drawer-timer-display" class="text-2xl font-mono font-bold text-amber-400 tracking-wider">01:00</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="drawer-timer-toggle" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 active:scale-95 transition">Start</button>
+        <button id="drawer-timer-reset" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 active:scale-95 transition">Reset</button>
+        <button id="drawer-timer-close" class="p-2 rounded-xl text-slate-400 hover:text-white bg-slate-800/70">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal (Grades, Working Weights, Progression Log, JSON Backup/Restore) -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm overflow-y-auto p-4">
+    <div class="max-w-xl mx-auto bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden my-4">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+        <div>
+          <h2 class="text-base font-bold text-white">Training Profile, Weights & Backup</h2>
+          <p class="text-xs text-slate-400">Personalizes warm-ups, target loads, and offline backups</p>
+        </div>
+        <button id="close-settings-btn" class="p-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white">✕</button>
+      </div>
+
+      <div class="p-5 space-y-6">
+        <!-- Climbing Grades Section -->
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-3">Climbing Benchmarks</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800 space-y-2.5">
+              <div class="text-xs font-bold text-slate-200">Bouldering (V-Scale)</div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Onsight / Flash</label>
+                <select id="grade-boulder-onsight" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"></select>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Redpoint (Current Project Send)</label>
+                <select id="grade-boulder-redpoint" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"></select>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Personal Best</label>
+                <select id="grade-boulder-pb" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"></select>
+              </div>
+            </div>
+
+            <div class="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800 space-y-2.5">
+              <div class="text-xs font-bold text-slate-200">Ropes (YDS)</div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Onsight</label>
+                <select id="grade-rope-onsight" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"></select>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Redpoint</label>
+                <select id="grade-rope-redpoint" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"></select>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Personal Best</label>
+                <select id="grade-rope-pb" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"></select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Working Weights Section -->
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400 mb-3">Working Weights & Resistance</h3>
+          <div id="weights-form-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+
+        <!-- Save Profile Button -->
+        <button id="save-settings-btn" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition active:scale-[0.99]">
+          Save Grades & Weights
+        </button>
+
+        <!-- Data Backup & Restore (Protects against browser history clear) -->
+        <div class="pt-4 border-t border-slate-800">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400 mb-1.5">Offline Data Backup & Restore</h3>
+          <p class="text-xs text-slate-400 mb-3">Export a backup file to your phone so your logs and progression history are safe even if you clear browser data or reinstall.</p>
+          <div class="flex flex-wrap gap-2">
+            <button id="export-backup-btn" class="flex-1 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-sky-300 border border-slate-700 transition">
+              Export Backup (.json)
+            </button>
+            <label class="flex-1 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 text-center cursor-pointer transition">
+              Import Backup (.json)
+              <input id="import-backup-input" type="file" accept=".json,application/json" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Progression History Log -->
+        <div class="pt-4 border-t border-slate-800">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Progression Log</h3>
+            <span id="progression-count" class="text-[11px] text-slate-500">0 entries</span>
+          </div>
+          <div id="progression-log-list" class="max-h-36 overflow-y-auto space-y-1.5 text-xs"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-800 border border-slate-700 text-xs font-semibold text-white shadow-lg opacity-0 pointer-events-none transition-opacity duration-200"></div>
+
+  <script>
+    const BOULDER_GRADES = ["", "VB", "V0", "V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12"];
+    const ROPE_GRADES = [
+      "", "5.7", "5.8", "5.9",
+      "5.10a", "5.10b", "5.10c", "5.10d",
+      "5.11a", "5.11b", "5.11c", "5.11d",
+      "5.12a", "5.12b", "5.12c", "5.12d",
+      "5.13a", "5.13b", "5.13c", "5.13d"
+    ];
+
+    const WEIGHT_FIELDS = [
+      { key: "atgSplitSquat", label: "ATG Split Squat", placeholder: "e.g., Bodyweight or 25 lb DBs" },
+      { key: "nordicCurls", label: "Nordic Hamstring Curls", placeholder: "e.g., BW 4s negative or Band assist" },
+      { key: "reverseNordics", label: "Reverse Nordics", placeholder: "e.g., Bodyweight or 10 lb plate" },
+      { key: "backExtensions", label: "Nordstick Back Extensions", placeholder: "e.g., Bodyweight or 15 lb plate" },
+      { key: "overheadPress", label: "Overhead Press (Dumbbells)", placeholder: "e.g., 35 lb DBs" },
+      { key: "farmersCarry", label: "Farmer's Carries", placeholder: "e.g., 55 lb DBs" },
+      { key: "kbSwings", label: "Kettlebell Swings", placeholder: "e.g., 24 kg / 53 lb KB" },
+      { key: "facePulls", label: "Face Pulls / Ext. Rotations", placeholder: "e.g., Medium Band or 20 lb cable" }
+    ];
+
+    const DAYS = [
+      {
+        id: "mon",
+        short: "Mon",
+        name: "Monday",
+        focus: "KOT Lower Body + Push Strength",
+        badge: "Strength & KOT",
+        badgeColor: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+        sections: [
+          {
+            title: "KOT Ankle & Knee Foundation",
+            items: [
+              {
+                id: "mon-tib-calf",
+                name: "Tibialis Raises & FHL Calf Raises",
+                prescription: "2 sets × 20 reps each",
+                timerSeconds: 45,
+                cues: "Lean against wall for Tibialis raises, pulling toes high toward shins. Follow with FHL Calf Raises driving firmly through the big toe."
+              },
+              {
+                id: "mon-atg",
+                name: "ATG Split Squats",
+                prescription: "3 sets × 8 reps per leg (60s rest)",
+                weightKey: "atgSplitSquat",
+                timerSeconds: 60,
+                cues: "Front knee tracks smoothly over toes, covering the calf with the hamstring. Keep back leg straight and front heel grounded."
+              },
+              {
+                id: "mon-nordic",
+                name: "Nordic Hamstring Curls (Nordstick Pro)",
+                prescription: "3 sets × 4–5 slow negatives (90s rest)",
+                weightKey: "nordicCurls",
+                timerSeconds: 90,
+                cues: "Pad your knees well. Keep hips locked straight (no hinging at the waist) and lower your chest over a strict 4-second count, catching yourself softly."
+              }
+            ]
+          },
+          {
+            title: "Superset: Overhead Push & Grip Stability",
+            items: [
+              {
+                id: "mon-ohp",
+                name: "Dumbbell Overhead Press",
+                prescription: "3 sets × 8 reps (Superset A)",
+                weightKey: "overheadPress",
+                supersetGroup: "mon-push-carry",
+                timerSeconds: 45,
+                cues: "Brace ribs down without arching lower back. Press straight overhead to full scapular upward rotation."
+              },
+              {
+                id: "mon-carry",
+                name: "Heavy Farmer’s Carries",
+                prescription: "3 sets × 30 seconds (Superset B)",
+                weightKey: "farmersCarry",
+                supersetGroup: "mon-push-carry",
+                timerSeconds: 30,
+                cues: "Stand tall, pack shoulders down and back, walk with controlled steps without letting weights swing."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: "tue",
+        short: "Tue",
+        name: "Tuesday",
+        focus: "Bouldering (Strength/Power) + Recovery Shoulders",
+        badge: "Bouldering",
+        badgeColor: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+        sections: [
+          {
+            title: "Bouldering Warm-Up (12–15 Min)",
+            items: [
+              {
+                id: "tue-wu-pulse",
+                name: "Pulse Raiser & Dynamic Mobilization",
+                prescription: "5 minutes off-wall",
+                timerSeconds: 300,
+                cues: "2 min jumping jacks/rowing to break a light sweat, then 15 arm circles, 15 band pull-aparts, 20 explosive finger flicks, wrist circles, and leg swings."
+              },
+              {
+                id: "tue-wu-hangs",
+                name: "Progressive Finger Loading ( feet on ground )",
+                prescription: "3 sets × 7s hangs (30s rest)",
+                timerSeconds: 7,
+                cues: "Use a large jug or 20mm edge with feet grounded. Ramp load gradually: Set 1 at 50%, Set 2 at 70%, Set 3 at 85%."
+              },
+              {
+                id: "tue-wu-boulders",
+                name: "Easy Traversing & Recruitment Boulders",
+                prescription: "5–6 warm-up boulders",
+                gradeTipType: "boulderWarmup",
+                timerSeconds: 120,
+                cues: "Climb 3 very easy problems focusing on silent feet and straight arms, then 2–3 recruitment boulders mimicking your project's wall angle."
+              }
+            ]
+          },
+          {
+            title: "Main Session: Power Bouldering",
+            items: [
+              {
+                id: "tue-main-boulder",
+                name: "Limit / Project Bouldering",
+                prescription: "45–60 min • 3–5 min rest between hard tries",
+                gradeTipType: "boulderProject",
+                timerSeconds: 240,
+                cues: "Focus on high-tension moves, steep terrain, and full recovery between burns. Stop before form degrades or fingers feel tweaky."
+              }
+            ]
+          },
+          {
+            title: "Post-Session Light Hooper’s Beta Shoulders",
+            items: [
+              {
+                id: "tue-wall-slides",
+                name: "Wall Slides",
+                prescription: "2 sets × 10 slow reps",
+                timerSeconds: 45,
+                cues: "Low back, upper back, and wrists pressed gently against the wall. Slide arms overhead without shrugging traps."
+              },
+              {
+                id: "tue-ext-rot",
+                name: "Light Band External Rotations",
+                prescription: "2 sets × 12 reps per side",
+                weightKey: "facePulls",
+                timerSeconds: 30,
+                cues: "Pin elbow firmly to your ribcage with a rolled towel if helpful; rotate forearm outward smoothly."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: "wed",
+        short: "Wed",
+        name: "Wednesday",
+        focus: "Active Recovery, Back Extensions & Mobility",
+        badge: "Recovery & Core",
+        badgeColor: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+        sections: [
+          {
+            title: "Superset: Nordstick Posterior & Anterior Core",
+            items: [
+              {
+                id: "wed-back-ext",
+                name: "Nordstick Back Extensions",
+                prescription: "3 sets × 10–12 slow reps (Superset A)",
+                weightKey: "backExtensions",
+                supersetGroup: "wed-core",
+                timerSeconds: 45,
+                cues: "Position cushion just above your hip crease. Hinge smoothly at the hips with a neutral spine—extend until parallel without hyperextending your lower back."
+              },
+              {
+                id: "wed-situps",
+                name: "Nordstick Anchored Sit-Ups",
+                prescription: "3 sets × 10–12 reps (Superset B)",
+                supersetGroup: "wed-core",
+                timerSeconds: 45,
+                cues: "Hook ankles securely under the Nordstick strap. Curl up smoothly and take a controlled 3-second eccentric lower to build steep-wall tension."
+              }
+            ]
+          },
+          {
+            title: "15–20 Min Climber Mobility & Stretching Flow",
+            items: [
+              {
+                id: "wed-thread",
+                name: "Thread the Needle (Thoracic Rotation)",
+                prescription: "2 sets × 45s per side",
+                timerSeconds: 45,
+                cues: "On hands and knees, slide one arm under the opposite armpit until shoulder and temple rest on the floor. Breathe deeply into the upper back."
+              },
+              {
+                id: "wed-pec",
+                name: "Doorway Pec Stretch",
+                prescription: "2 sets × 45s per side",
+                timerSeconds: 45,
+                cues: "Forearm flat against doorframe at 90 degrees (elbow at shoulder height). Step gently forward to open the chest after Tuesday bouldering."
+              },
+              {
+                id: "wed-child-lat",
+                name: "Child’s Pose with Lat Reach",
+                prescription: "2 sets × 30s per side",
+                timerSeconds: 30,
+                cues: "Sit hips back onto heels, walk hands far forward, then walk both hands to the right to lengthen the left lat, and switch."
+              },
+              {
+                id: "wed-couch",
+                name: "Couch Stretch (Hip Flexors & Quads)",
+                prescription: "2 sets × 60s per side",
+                timerSeconds: 60,
+                cues: "Back shin vertical against wall or couch, front foot planted in a lunge. Squeeze back glute and keep torso upright."
+              },
+              {
+                id: "wed-9090",
+                name: "90/90 Hip Switches",
+                prescription: "10 slow reps total (5 per side)",
+                timerSeconds: 60,
+                cues: "Sit tall with both knees at 90 degrees. Lean slightly over front shin for 3s, then rotate knees smoothly to the other side."
+              },
+              {
+                id: "wed-frog",
+                name: "Frog Stretch (Adductors / Groin)",
+                prescription: "2 sets × 60s",
+                timerSeconds: 60,
+                cues: "Slide knees wide with ankles aligned behind knees and feet turned out. Drop to forearms and rock hips gently backward."
+              },
+              {
+                id: "wed-prayer",
+                name: "Prayer & Reverse Prayer Forearm Stretches",
+                prescription: "2 sets × 30s each position",
+                timerSeconds: 30,
+                cues: "Press palms together and lower hands toward waist (30s), then press backs of wrists together with fingers pointing down (30s)."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: "thu",
+        short: "Thu",
+        name: "Thursday",
+        focus: "Rope Climbing (Endurance) + Full Shoulder Stability",
+        badge: "Ropes & Shoulders",
+        badgeColor: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+        sections: [
+          {
+            title: "Rope Climbing Warm-Up (15–20 Min)",
+            items: [
+              {
+                id: "thu-wu-floor",
+                name: "Floor Cardio, Arm Swings & World’s Greatest Stretch",
+                prescription: "5 minutes off-wall",
+                timerSeconds: 300,
+                cues: "2 min brisk walk/skipping, 20 cross-body arm swings, 10 scapular shrugs, 5 World's Greatest Stretches per side, and 10 calf raises."
+              },
+              {
+                id: "thu-wu-laps",
+                name: "Two Progressive Warm-Up Laps",
+                prescription: "2 continuous routes + 3 min rest",
+                gradeTipType: "ropeWarmup",
+                timerSeconds: 180,
+                cues: "Climb Lap 1 smoothly while shaking out each arm for 3s every few moves to trigger forearm vasodilation. Rest 3 min, then climb Lap 2 focusing on crisp footwork and clipping."
+              }
+            ]
+          },
+          {
+            title: "Main Session: Rope Endurance & Volume",
+            items: [
+              {
+                id: "thu-main-ropes",
+                name: "Sustained Rope Volume / Redpoint Attempts",
+                prescription: "60–75 minutes",
+                gradeTipType: "ropeMain",
+                timerSeconds: 180,
+                cues: "Prioritize relaxed grip pressure, steady breathing, and resting on straight arms at good stances."
+              }
+            ]
+          },
+          {
+            title: "Full Hooper’s Beta Shoulder Stability",
+            items: [
+              {
+                id: "thu-scap-pulls",
+                name: "Scapular Pull-Ups",
+                prescription: "3 sets × 10 reps (Superset A)",
+                supersetGroup: "thu-shoulders",
+                timerSeconds: 45,
+                cues: "Hang with straight elbows, depress and retract shoulder blades smoothly, pause 1 second at top, lower with control."
+              },
+              {
+                id: "thu-face-pulls",
+                name: "Face Pulls with External Rotation",
+                prescription: "3 sets × 15 reps (Superset B)",
+                weightKey: "facePulls",
+                supersetGroup: "thu-shoulders",
+                timerSeconds: 45,
+                cues: "Pull band or rope toward forehead while rotating thumbs backward into a strong 'W' position."
+              },
+              {
+                id: "thu-ytw",
+                name: "Prone Y-T-W Raises",
+                prescription: "2 sets × 8 reps each letter",
+                timerSeconds: 45,
+                cues: "Lie face down with thumbs pointing up. Lift slowly into Y, T, and W shapes without shrugging toward ears."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: "fri",
+        short: "Fri",
+        name: "Friday",
+        focus: "KOT Knee Longevity + Posterior Chain",
+        badge: "KOT & Hinge",
+        badgeColor: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+        sections: [
+          {
+            title: "KOT Quad & Hamstring Resilience",
+            items: [
+              {
+                id: "fri-rev-nordic",
+                name: "Reverse Nordics (Nordstick Pro)",
+                prescription: "3 sets × 6–8 reps (60s rest)",
+                weightKey: "reverseNordics",
+                timerSeconds: 60,
+                cues: "Kneel on a thick pad, keep glutes squeezed and hips straight (no bending at waist), lean back slowly until deep quad stretch, return smoothly."
+              },
+              {
+                id: "fri-nordic-maint",
+                name: "Nordic Hamstring Curls (Maintenance)",
+                prescription: "2 sets × 5 controlled reps (60s rest)",
+                weightKey: "nordicCurls",
+                timerSeconds: 60,
+                cues: "Moderate effort so hamstrings stay fresh for Sunday climbing. Focus on crisp, smooth eccentric control."
+              }
+            ]
+          },
+          {
+            title: "Superset: Hip Hinge & Horizontal Push",
+            items: [
+              {
+                id: "fri-kb-swings",
+                name: "Kettlebell Swings (or Deadlifts)",
+                prescription: "3 sets × 12 reps (Superset A)",
+                weightKey: "kbSwings",
+                supersetGroup: "fri-hinge-push",
+                timerSeconds: 45,
+                cues: "Crisp hip hinge, snap hips forward powerfully, keep core braced and shoulders packed."
+              },
+              {
+                id: "fri-pushups",
+                name: "Push-Ups (Full Scapular Protraction)",
+                prescription: "3 sets × 12 reps (Superset B)",
+                supersetGroup: "fri-hinge-push",
+                timerSeconds: 45,
+                cues: "Lower chest with elbows at ~45 degrees, press all the way up and push shoulder blades apart (serratus plus) at the top."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: "sat",
+        short: "Sat",
+        name: "Saturday",
+        focus: "Full Rest & Light Mobility",
+        badge: "Rest Day",
+        badgeColor: "bg-slate-700/60 text-slate-300 border-slate-600/40",
+        sections: [
+          {
+            title: "Active Recovery & Tissue Care",
+            items: [
+              {
+                id: "sat-walk",
+                name: "Easy Walk & Light Mobility",
+                prescription: "20–30 minutes optional",
+                timerSeconds: 1200,
+                cues: "Keep heart rate low, enjoy a casual walk, and do light forearm/shoulder mobility if stiff."
+              },
+              {
+                id: "sat-skin",
+                name: "Skin Care & Hydration",
+                prescription: "File calluses + hydrate",
+                cues: "Sand down thick calluses, apply climbing salve, and hydrate well ahead of Sunday's optional rope session."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: "sun",
+        short: "Sun",
+        name: "Sunday",
+        focus: "Optional Rope Climbing (Social / Technique)",
+        badge: "Optional Ropes",
+        badgeColor: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+        sections: [
+          {
+            title: "Rope Warm-Up (If Climbing)",
+            items: [
+              {
+                id: "sun-wu",
+                name: "Floor Mobilization + 2 Easy Warm-Up Laps",
+                prescription: "15 minutes",
+                gradeTipType: "ropeWarmup",
+                timerSeconds: 300,
+                cues: "Arm swings, World's Greatest Stretch, and two relaxed warm-up routes shaking out every few moves."
+              }
+            ]
+          },
+          {
+            title: "Fun / Technique Session (Or Full Rest)",
+            items: [
+              {
+                id: "sun-ropes",
+                name: "Technique Mileage, Clipping Practice, or Full Rest",
+                prescription: "Low-stress session",
+                gradeTipType: "ropeSocial",
+                cues: "Keep intensity moderate and skip heavy shoulder work afterward so you're fresh for Monday's KOT & Nordstick strength session."
+              }
+            ]
+          }
+        ]
+      }
+    ];
+
+    const STORAGE_KEY = "climb_log_tracker_v3";
+
+    function getTodayId() {
+      const map = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+      return map[new Date().getDay()] || "mon";
+    }
+
+    function defaultState() {
+      return {
+        activeView: "workout",
+        selectedDayId: getTodayId(),
+        completedItems: {},
+        loggedSets: {},
+        expandedItems: {},
+        activeSetIndexByDay: {},
+        profile: {
+          grades: {
+            boulderOnsight: "",
+            boulderRedpoint: "",
+            boulderPb: "",
+            ropeOnsight: "",
+            ropeRedpoint: "",
+            ropePb: ""
+          },
+          weights: {},
+          progressionLog: []
+        }
+      };
+    }
+
+    function loadState() {
+      const base = defaultState();
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (!raw) return base;
+        const parsed = JSON.parse(raw);
+        return {
+          ...base,
+          activeView: parsed.activeView || "workout",
+          selectedDayId: getTodayId(), // Always open on current day of the week
+          completedItems: parsed.completedItems || {},
+          loggedSets: parsed.loggedSets || {},
+          expandedItems: parsed.expandedItems || {},
+          activeSetIndexByDay: parsed.activeSetIndexByDay || {},
+          profile: {
+            grades: { ...base.profile.grades, ...(parsed.profile?.grades || {}) },
+            weights: { ...(parsed.profile?.weights || {}) },
+            progressionLog: Array.isArray(parsed.profile?.progressionLog) ? parsed.profile.progressionLog : []
+          }
+        };
+      } catch (e) {
+        return base;
+      }
+    }
+
+    let state = loadState();
+
+    function saveState() {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    // Grade helpers
+    function shiftGrade(list, grade, offset) {
+      const idx = list.indexOf(grade);
+      if (idx <= 0) return "";
+      const target = Math.max(1, Math.min(list.length - 1, idx + offset));
+      return list[target];
+    }
+
+    function getDynamicGradeAdvice(type) {
+      const g = state.profile.grades;
+      if (type === "boulderWarmup") {
+        if (!g.boulderOnsight) return "Tip: Set your Bouldering Onsight grade in ⋮ Settings for exact warm-up targets.";
+        const easy = shiftGrade(BOULDER_GRADES, g.boulderOnsight, -3);
+        const recLow = shiftGrade(BOULDER_GRADES, g.boulderOnsight, -2);
+        const recHigh = shiftGrade(BOULDER_GRADES, g.boulderOnsight, -1);
+        return `Target Grades: Easy traverses ${easy}–${recLow} • Recruitment boulders ${recLow} to ${recHigh}`;
+      }
+      if (type === "boulderProject") {
+        if (!g.boulderRedpoint && !g.boulderOnsight) return "Tip: Log your Bouldering Redpoint grade in ⋮ Settings to track project targets.";
+        const proj = g.boulderRedpoint || shiftGrade(BOULDER_GRADES, g.boulderOnsight, 2);
+        return `Target Range: Hard moves & projects around ${proj}${g.boulderPb ? ` (PB: ${g.boulderPb})` : ""}`;
+      }
+      if (type === "ropeWarmup") {
+        if (!g.ropeOnsight) return "Tip: Set your Rope Onsight grade in ⋮ Settings for exact warm-up route grades.";
+        const lap1 = shiftGrade(ROPE_GRADES, g.ropeOnsight, -4);
+        const lap2 = shiftGrade(ROPE_GRADES, g.ropeOnsight, -2);
+        return `Target Routes: Lap 1 around ${lap1} (3–4 below onsight) • Lap 2 around ${lap2}`;
+      }
+      if (type === "ropeMain") {
+        if (!g.ropeOnsight && !g.ropeRedpoint) return "Tip: Set Rope Onsight & Redpoint grades in ⋮ Settings for customized route targets.";
+        const os = g.ropeOnsight || "onsight level";
+        const rp = g.ropeRedpoint || shiftGrade(ROPE_GRADES, g.ropeOnsight, 2);
+        return `Target Routes: Endurance volume at ${os} • Redpoint burns on ${rp}${g.ropePb ? ` (PB: ${g.ropePb})` : ""}`;
+      }
+      if (type === "ropeSocial") {
+        if (!g.ropeOnsight) return "Keep climbs comfortable and below redpoint effort.";
+        const easy = shiftGrade(ROPE_GRADES, g.ropeOnsight, -2);
+        return `Target Mileage: Relaxed technique laps between ${easy} and ${g.ropeOnsight}`;
+      }
+      return "";
+    }
+
+    function getWeightBadge(weightKey) {
+      if (!weightKey) return "";
+      const val = (state.profile.weights[weightKey] || "").trim();
+      return val ? `Load: ${val}` : "";
+    }
+
+    // Parse exercise into individual sets
+    function parseExerciseSets(item) {
+      const p = item.prescription || "";
+      const sets = [];
+
+      // Special multi-letter or side breakdowns
+      if (item.id === "thu-ytw") {
+        ["Set 1 — Y-T-W (8 reps each)", "Set 2 — Y-T-W (8 reps each)"].forEach((label, idx) => {
+          sets.push({
+            itemId: item.id,
+            setIndex: idx,
+            totalSets: 2,
+            itemName: item.name,
+            setLabel: label,
+            timerSeconds: item.timerSeconds || 45,
+            cues: item.cues,
+            weightKey: item.weightKey,
+            gradeTipType: item.gradeTipType,
+            supersetGroup: item.supersetGroup,
+            prescription: item.prescription
+          });
+        });
+        return sets;
+      }
+
+      const sideMatch = p.match(/(\d+)\s*sets?\s*×\s*([^()]+?)\s*per\s*(side|leg)/i);
+      if (sideMatch) {
+        const count = parseInt(sideMatch[1], 10);
+        const detail = sideMatch[2].trim();
+        const unit = sideMatch[3];
+        let idx = 0;
+        for (let s = 1; s <= count; s++) {
+          ["Left", "Right"].forEach((side) => {
+            sets.push({
+              itemId: item.id,
+              setIndex: idx++,
+              totalSets: count * 2,
+              itemName: item.name,
+              setLabel: `Set ${s} of ${count} — ${side} ${unit} (${detail})`,
+              timerSeconds: item.timerSeconds || 45,
+              cues: item.cues,
+              weightKey: item.weightKey,
+              gradeTipType: item.gradeTipType,
+              supersetGroup: item.supersetGroup,
+              prescription: item.prescription
+            });
+          });
+        }
+        return sets;
+      }
+
+      const standardMatch = p.match(/(\d+)\s*sets?\s*×\s*(.+)/i);
+      if (standardMatch) {
+        const count = parseInt(standardMatch[1], 10);
+        const detail = standardMatch[2].trim();
+        for (let s = 1; s <= count; s++) {
+          sets.push({
+            itemId: item.id,
+            setIndex: s - 1,
+            totalSets: count,
+            itemName: item.name,
+            setLabel: `Set ${s} of ${count} — ${detail}`,
+            timerSeconds: item.timerSeconds || 45,
+            cues: item.cues,
+            weightKey: item.weightKey,
+            gradeTipType: item.gradeTipType,
+            supersetGroup: item.supersetGroup,
+            prescription: item.prescription
+          });
+        }
+        return sets;
+      }
+
+      // Single block activity
+      sets.push({
+        itemId: item.id,
+        setIndex: 0,
+        totalSets: 1,
+        itemName: item.name,
+        setLabel: p || "Complete Activity",
+        timerSeconds: item.timerSeconds || 0,
+        cues: item.cues,
+        weightKey: item.weightKey,
+        gradeTipType: item.gradeTipType,
+        supersetGroup: item.supersetGroup,
+        prescription: item.prescription
+      });
+      return sets;
+    }
+
+    // Build ordered queue interleaving supersets (A1, B1, A2, B2...) while keeping straight sets sequential
+    function buildSetQueueForDay(day) {
+      const queue = [];
+      day.sections.forEach((sec) => {
+        let i = 0;
+        while (i < sec.items.length) {
+          const current = sec.items[i];
+          if (current.supersetGroup) {
+            const groupItems = [current];
+            let j = i + 1;
+            while (j < sec.items.length && sec.items[j].supersetGroup === current.supersetGroup) {
+              groupItems.push(sec.items[j]);
+              j++;
+            }
+            const parsedGroups = groupItems.map((it) => parseExerciseSets(it));
+            const maxLen = Math.max(...parsedGroups.map((arr) => arr.length));
+            for (let round = 0; round < maxLen; round++) {
+              parsedGroups.forEach((arr, gIdx) => {
+                if (arr[round]) {
+                  const tag = String.fromCharCode(65 + gIdx);
+                  queue.push({
+                    ...arr[round],
+                    supersetBadge: `Superset ${tag}`
+                  });
+                }
+              });
+            }
+            i = j;
+          } else {
+            parseExerciseSets(current).forEach((s) => queue.push(s));
+            i++;
+          }
+        }
+      });
+      return queue;
+    }
+
+    function isSetLogged(itemId, setIndex) {
+      if (state.completedItems[itemId]) return true;
+      const arr = state.loggedSets[itemId];
+      return Array.isArray(arr) && arr.includes(setIndex);
+    }
+
+    function setLoggedStatus(itemId, setIndex, totalSets, logged) {
+      let arr = Array.isArray(state.loggedSets[itemId]) ? [...state.loggedSets[itemId]] : [];
+      if (logged) {
+        if (!arr.includes(setIndex)) arr.push(setIndex);
+        state.loggedSets[itemId] = arr;
+        if (arr.length >= totalSets) {
+          state.completedItems[itemId] = true;
+        }
+      } else {
+        // If item was fully completed via checkbox, populate remaining sets before removing setIndex
+        if (state.completedItems[itemId] && arr.length === 0) {
+          for (let k = 0; k < totalSets; k++) arr.push(k);
+        }
+        arr = arr.filter((x) => x !== setIndex);
+        state.loggedSets[itemId] = arr;
+        delete state.completedItems[itemId];
+      }
+    }
+
+    function getItemProgress(item) {
+      const total = parseExerciseSets(item).length;
+      if (state.completedItems[item.id]) return { done: total, total };
+      const arr = Array.isArray(state.loggedSets[item.id]) ? state.loggedSets[item.id] : [];
+      return { done: Math.min(arr.length, total), total };
+    }
+
+    function getStats() {
+      let totalAll = 0;
+      let doneAll = 0;
+      const byDay = {};
+      DAYS.forEach((d) => {
+        let dTotal = 0;
+        let dDone = 0;
+        d.sections.forEach((s) => {
+          s.items.forEach((it) => {
+            dTotal++;
+            totalAll++;
+            if (state.completedItems[it.id]) {
+              dDone++;
+              doneAll++;
+            }
+          });
+        });
+        byDay[d.id] = {
+          total: dTotal,
+          done: dDone,
+          pct: dTotal ? Math.round((dDone / dTotal) * 100) : 0
+        };
+      });
+      return {
+        totalAll,
+        doneAll,
+        pctAll: totalAll ? Math.round((doneAll / totalAll) * 100) : 0,
+        byDay
+      };
+    }
+
+    // Timer state & Web Audio chime
+    let timerDefaultSeconds = 60;
+    let timerSecondsLeft = 60;
+    let isTimerRunning = false;
+    let timerInterval = null;
+    let activeWorkoutTimerSec = 0;
+    let activeWorkoutTimerRunning = false;
+    let activeWorkoutTimerInterval = null;
+    let activeWorkoutSetKey = "";
+    let toastTimeout = null;
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+    }
+
+    function playTimerChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        [880, 1174.66].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.16);
+          gain.gain.setValueAtTime(0.18, ctx.currentTime + idx * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.16 + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + idx * 0.16);
+          osc.stop(ctx.currentTime + idx * 0.16 + 0.36);
+        });
+      } catch (e) {}
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove("opacity-0");
+      el.classList.add("opacity-100");
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        el.classList.remove("opacity-100");
+        el.classList.add("opacity-0");
+      }, 2400);
+    }
+
+    // Floating Drawer Timer
+    function launchExerciseTimer(seconds, label) {
+      clearInterval(timerInterval);
+      isTimerRunning = false;
+      timerDefaultSeconds = seconds || 60;
+      timerSecondsLeft = timerDefaultSeconds;
+      document.getElementById("drawer-timer-label").textContent = label || "Timer";
+      document.getElementById("drawer-timer-display").textContent = formatTime(timerSecondsLeft);
+      document.getElementById("drawer-timer-toggle").textContent = "Start";
+      document.getElementById("timer-drawer").classList.remove("hidden");
+    }
+
+    document.getElementById("drawer-timer-toggle").addEventListener("click", () => {
+      const btn = document.getElementById("drawer-timer-toggle");
+      if (isTimerRunning) {
+        clearInterval(timerInterval);
+        isTimerRunning = false;
+        btn.textContent = "Resume";
+      } else {
+        if (timerSecondsLeft <= 0) timerSecondsLeft = timerDefaultSeconds;
+        isTimerRunning = true;
+        btn.textContent = "Pause";
+        timerInterval = setInterval(() => {
+          timerSecondsLeft--;
+          document.getElementById("drawer-timer-display").textContent = formatTime(timerSecondsLeft);
+          if (timerSecondsLeft <= 0) {
+            clearInterval(timerInterval);
+            isTimerRunning = false;
+            btn.textContent = "Restart";
+            playTimerChime();
+            showToast("Time's up!");
+          }
+        }, 1000);
+      }
+    });
+
+    document.getElementById("drawer-timer-reset").addEventListener("click", () => {
+      clearInterval(timerInterval);
+      isTimerRunning = false;
+      timerSecondsLeft = timerDefaultSeconds;
+      document.getElementById("drawer-timer-display").textContent = formatTime(timerSecondsLeft);
+      document.getElementById("drawer-timer-toggle").textContent = "Start";
+    });
+
+    document.getElementById("drawer-timer-close").addEventListener("click", () => {
+      clearInterval(timerInterval);
+      isTimerRunning = false;
+      document.getElementById("timer-drawer").classList.add("hidden");
+    });
+
+    // Active Workout Embedded Timer
+    function stopWorkoutTimer() {
+      clearInterval(activeWorkoutTimerInterval);
+      activeWorkoutTimerRunning = false;
+    }
+
+    function setWorkoutTimer(sec, autoStart = false) {
+      stopWorkoutTimer();
+      activeWorkoutTimerSec = sec;
+      updateWorkoutTimerUI();
+      if (autoStart && sec > 0) {
+        toggleWorkoutTimer();
+      }
+    }
+
+    function toggleWorkoutTimer() {
+      if (activeWorkoutTimerRunning) {
+        stopWorkoutTimer();
+        updateWorkoutTimerUI();
+      } else {
+        if (activeWorkoutTimerSec <= 0) return;
+        activeWorkoutTimerRunning = true;
+        updateWorkoutTimerUI();
+        activeWorkoutTimerInterval = setInterval(() => {
+          activeWorkoutTimerSec--;
+          updateWorkoutTimerUI();
+          if (activeWorkoutTimerSec <= 0) {
+            stopWorkoutTimer();
+            playTimerChime();
+            showToast("Set / Rest timer complete!");
+            updateWorkoutTimerUI();
+          }
+        }, 1000);
+      }
+    }
+
+    function updateWorkoutTimerUI() {
+      const disp = document.getElementById("wk-timer-display");
+      const btn = document.getElementById("wk-timer-toggle");
+      if (disp) disp.textContent = formatTime(activeWorkoutTimerSec);
+      if (btn) btn.textContent = activeWorkoutTimerRunning ? "Pause" : "Start Timer";
+    }
+
+    // Render Header & Day Strip
+    function renderChrome() {
+      const stats = getStats();
+      document.getElementById("weekly-pct").textContent = `${stats.pctAll}% Week`;
+      document.getElementById("weekly-bar").style.width = `${stats.pctAll}%`;
+
+      const todayId = getTodayId();
+      const g = state.profile.grades;
+      const gradeSummary = [
+        g.boulderRedpoint ? `Boulder RP: ${g.boulderRedpoint}` : "",
+        g.ropeRedpoint ? `Rope RP: ${g.ropeRedpoint}` : ""
+      ].filter(Boolean).join(" • ");
+      document.getElementById("header-subtitle").textContent = gradeSummary || "KOT • Hooper’s Beta • Nordstick Pro";
+
+      document.querySelectorAll(".view-tab").forEach((btn) => {
+        const active = btn.dataset.view === state.activeView;
+        btn.className = `view-tab py-1.5 text-xs font-semibold rounded-lg transition ${
+          active
+            ? "bg-emerald-500 text-slate-950 shadow"
+            : "text-slate-400 hover:text-slate-200"
+        }`;
+      });
+
+      const strip = document.getElementById("day-strip");
+      strip.innerHTML = DAYS.map((d) => {
+        const isSelected = d.id === state.selectedDayId;
+        const isToday = d.id === todayId;
+        const dStat = stats.byDay[d.id];
+        const isDone = dStat.total > 0 && dStat.done === dStat.total;
+        return `
+          <button data-day="${d.id}" class="day-pill flex-1 min-w-[46px] py-1.5 px-2 rounded-xl border text-center transition relative ${
+            isSelected
+              ? "bg-slate-800 border-emerald-400 text-white shadow-sm"
+              : "bg-slate-900/70 border-slate-800 text-slate-400 hover:border-slate-700"
+          }">
+            <div class="text-[11px] font-bold flex items-center justify-center gap-1">
+              <span>${d.short}</span>
+              ${isDone ? '<span class="text-emerald-400 text-[10px]">✓</span>' : ""}
+            </div>
+            <div class="text-[9px] mt-0.5 ${isToday ? "text-emerald-400 font-semibold" : "text-slate-500"}">
+              ${isToday ? "Today" : `${dStat.done}/${dStat.total}`}
+            </div>
+          </button>
+        `;
+      }).join("");
+
+      strip.querySelectorAll(".day-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          stopWorkoutTimer();
+          state.selectedDayId = btn.dataset.day;
+          saveState();
+          renderApp();
+        });
+      });
+    }
+
+    // Render Active Workout Mode
+    function renderWorkoutView(day) {
+      const queue = buildSetQueueForDay(day);
+      let idx = state.activeSetIndexByDay[day.id];
+      if (idx === undefined || idx === null) {
+        const firstUnlogged = queue.findIndex((s) => !isSetLogged(s.itemId, s.setIndex));
+        idx = firstUnlogged >= 0 ? firstUnlogged : queue.length;
+        state.activeSetIndexByDay[day.id] = idx;
+      }
+
+      if (idx >= queue.length) {
+        return `
+          <div class="bg-slate-900 border border-emerald-500/30 rounded-2xl p-6 text-center space-y-4">
+            <div class="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto text-2xl font-bold">✓</div>
+            <div>
+              <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${day.badgeColor}">${escapeHtml(day.name)} Complete</span>
+              <h2 class="text-xl font-bold text-white mt-2">All ${queue.length} Sets Logged!</h2>
+              <p class="text-xs text-slate-400 mt-1">${escapeHtml(day.focus)}</p>
+            </div>
+            <div class="flex gap-2 justify-center pt-2">
+              <button id="wk-review-prev-btn" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700">
+                ← Step Back
+              </button>
+              <button id="wk-restart-day-btn" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-bold text-slate-950">
+                Restart Session
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      const currentSet = queue[idx];
+      const setKey = `${day.id}-${idx}-${currentSet.itemId}-${currentSet.setIndex}`;
+      if (activeWorkoutSetKey !== setKey) {
+        activeWorkoutSetKey = setKey;
+        stopWorkoutTimer();
+        activeWorkoutTimerSec = currentSet.timerSeconds || 60;
+      }
+
+      const weightText = getWeightBadge(currentSet.weightKey);
+      const gradeAdvice = currentSet.gradeTipType ? getDynamicGradeAdvice(currentSet.gradeTipType) : "";
+      const progressPct = Math.round((idx / queue.length) * 100);
+
+      return `
+        <div class="space-y-4">
+          <!-- Session Progress Header -->
+          <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5">
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <span class="font-bold text-white">${escapeHtml(day.name)} • Set ${idx + 1} of ${queue.length}</span>
+              <span class="text-emerald-400 font-semibold">${progressPct}% Done</span>
+            </div>
+            <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden">
+              <div class="h-full bg-emerald-400 transition-all duration-300" style="width: ${progressPct}%"></div>
+            </div>
+          </div>
+
+          <!-- Active Set Card -->
+          <div class="bg-slate-900 border border-slate-700/90 rounded-2xl p-5 shadow-xl space-y-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${day.badgeColor}">${escapeHtml(day.badge)}</span>
+              ${currentSet.supersetBadge ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">${escapeHtml(currentSet.supersetBadge)}</span>` : ""}
+              ${weightText ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">${escapeHtml(weightText)}</span>` : ""}
+            </div>
+
+            <div>
+              <h2 class="text-xl font-extrabold text-white leading-snug">${escapeHtml(currentSet.itemName)}</h2>
+              <div class="text-sm font-bold text-emerald-400 mt-1">${escapeHtml(currentSet.setLabel)}</div>
+            </div>
+
+            ${gradeAdvice ? `
+              <div class="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-xs text-emerald-200 font-medium">
+                ${escapeHtml(gradeAdvice)}
+              </div>
+            ` : ""}
+
+            <!-- Prominent Timer Box -->
+            <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 text-center space-y-3">
+              <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">
+                ${currentSet.timerSeconds ? "Set / Rest Countdown" : "Rest Timer"}
+              </div>
+              <div id="wk-timer-display" class="text-4xl font-mono font-extrabold text-amber-400 tracking-wider">
+                ${formatTime(activeWorkoutTimerSec)}
+              </div>
+              <div class="flex flex-wrap items-center justify-center gap-2">
+                <button id="wk-timer-toggle" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs transition active:scale-95">
+                  ${activeWorkoutTimerRunning ? "Pause" : "Start Timer"}
+                </button>
+                <button data-preset="30" class="wk-preset-btn px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700">30s</button>
+                <button data-preset="60" class="wk-preset-btn px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700">60s</button>
+                <button data-preset="180" class="wk-preset-btn px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700">3m</button>
+              </div>
+            </div>
+
+            <!-- Form Cues Box -->
+            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-sky-400 mb-1">Form Cues & Setup</div>
+              <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(currentSet.cues)}</p>
+            </div>
+
+            <!-- Action Controls: Compact Back + Prominent Next Set -->
+            <div class="flex items-stretch gap-2.5 pt-1">
+              <button id="wk-back-btn" ${idx === 0 ? "disabled" : ""} class="px-3.5 py-3.5 rounded-xl text-xs font-bold border transition active:scale-95 ${
+                idx === 0
+                  ? "bg-slate-900/50 border-slate-800 text-slate-600 cursor-not-allowed"
+                  : "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+              }">
+                ← Back
+              </button>
+              <button id="wk-next-btn" class="flex-1 py-3.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/20 transition active:scale-[0.98]">
+                Complete & Next Set →
+              </button>
+            </div>
+          </div>
+
+          <!-- Up Next Preview -->
+          ${queue[idx + 1] ? `
+            <div class="bg-slate-900/60 border border-slate-800/80 rounded-xl px-4 py-3 flex items-center justify-between text-xs">
+              <div>
+                <span class="text-slate-500 font-semibold">Up Next:</span>
+                <span class="text-slate-200 font-bold ml-1">${escapeHtml(queue[idx + 1].itemName)}</span>
+                <span class="text-slate-400 block sm:inline sm:ml-1.5">(${escapeHtml(queue[idx + 1].setLabel)})</span>
+              </div>
+            </div>
+          ` : ""}
+        </div>
+      `;
+    }
+
+    // Render Day Focus View
+    function renderDayFocusView(day) {
+      const stats = getStats().byDay[day.id];
+      return `
+        <div class="space-y-4">
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div>
+              <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${day.badgeColor}">${escapeHtml(day.badge)}</span>
+              <h2 class="text-lg font-bold text-white mt-1.5">${escapeHtml(day.name)}</h2>
+              <p class="text-xs text-slate-400">${escapeHtml(day.focus)}</p>
+            </div>
+            <div class="text-right">
+              <div class="text-lg font-extrabold text-emerald-400">${stats.pct}%</div>
+              <div class="text-[11px] text-slate-400">${stats.done}/${stats.total} tasks</div>
+            </div>
+          </div>
+
+          ${day.sections.map((sec) => `
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden">
+              <div class="px-4 py-2.5 bg-slate-950/60 border-b border-slate-800/80 text-xs font-bold uppercase tracking-wider text-slate-300">
+                ${escapeHtml(sec.title)}
+              </div>
+              <div class="divide-y divide-slate-800/70">
+                ${sec.items.map((item) => renderChecklistItem(item)).join("")}
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    function renderChecklistItem(item) {
+      const checked = !!state.completedItems[item.id];
+      const expanded = !!state.expandedItems[item.id];
+      const prog = getItemProgress(item);
+      const weightText = getWeightBadge(item.weightKey);
+      const gradeAdvice = item.gradeTipType ? getDynamicGradeAdvice(item.gradeTipType) : "";
+
+      return `
+        <div class="p-3.5 transition ${checked ? "bg-emerald-950/15" : ""}">
+          <div class="flex items-start gap-3">
+            <button data-toggle-item="${item.id}" class="check-bounce mt-0.5 w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 transition ${
+              checked
+                ? "bg-emerald-500 border-emerald-500 text-slate-950 font-bold"
+                : "bg-slate-950 border-slate-700 text-transparent hover:border-emerald-400"
+            }">
+              ✓
+            </button>
+
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-sm font-bold leading-snug ${checked ? "line-through text-slate-500" : "text-slate-100"}">
+                  ${escapeHtml(item.name)}
+                </span>
+                ${!checked && prog.done > 0 ? `
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                    ${prog.done}/${prog.total} Sets Logged
+                  </span>
+                ` : ""}
+                ${weightText ? `
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                    ${escapeHtml(weightText)}
+                  </span>
+                ` : ""}
+              </div>
+
+              <div class="text-xs text-slate-400 mt-0.5">${escapeHtml(item.prescription)}</div>
+
+              ${gradeAdvice ? `
+                <div class="mt-1.5 text-[11px] font-medium text-emerald-300 bg-emerald-950/40 border border-emerald-500/25 rounded-lg px-2.5 py-1">
+                  ${escapeHtml(gradeAdvice)}
+                </div>
+              ` : ""}
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${item.timerSeconds ? `
+                <button data-timer-sec="${item.timerSeconds}" data-timer-name="${escapeHtml(item.name)}" title="Start Timer" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 text-xs active:scale-95 transition">
+                  ⏱
+                </button>
+              ` : ""}
+              <button data-expand-item="${item.id}" title="Form Cues" class="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700/80 text-xs transition">
+                ${expanded ? "▲" : "▼"}
+              </button>
+            </div>
+          </div>
+
+          ${expanded ? `
+            <div class="mt-2.5 ml-9 p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300 leading-relaxed">
+              <span class="font-bold text-sky-400">Form Cues: </span>${escapeHtml(item.cues)}
+            </div>
+          ` : ""}
+        </div>
+      `;
+    }
+
+    // Render Full Week View
+    function renderFullWeekView() {
+      const stats = getStats();
+      return `
+        <div class="space-y-4">
+          ${DAYS.map((day) => {
+            const dStat = stats.byDay[day.id];
+            return `
+              <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+                <div class="px-4 py-3 bg-slate-950/70 border-b border-slate-800 flex items-center justify-between">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <span class="text-sm font-bold text-white">${escapeHtml(day.name)}</span>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border ${day.badgeColor}">${escapeHtml(day.badge)}</span>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-0.5">${escapeHtml(day.focus)}</p>
+                  </div>
+                  <button data-jump-day="${day.id}" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-emerald-400 border border-slate-700">
+                    ${dStat.done}/${dStat.total} • Open
+                  </button>
+                </div>
+                <div class="divide-y divide-slate-800/60">
+                  ${day.sections.flatMap((s) => s.items).map((item) => renderChecklistItem(item)).join("")}
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    // Bind dynamic view events
+    function bindContentEvents(day) {
+      // Workout view events
+      const nextBtn = document.getElementById("wk-next-btn");
+      if (nextBtn) {
+        nextBtn.addEventListener("click", () => {
+          const queue = buildSetQueueForDay(day);
+          const idx = state.activeSetIndexByDay[day.id] || 0;
+          const currentSet = queue[idx];
+          if (currentSet) {
+            setLoggedStatus(currentSet.itemId, currentSet.setIndex, currentSet.totalSets, true);
+          }
+          stopWorkoutTimer();
+          state.activeSetIndexByDay[day.id] = idx + 1;
+          saveState();
+          renderApp();
+        });
+      }
+
+      const backBtn = document.getElementById("wk-back-btn");
+      if (backBtn) {
+        backBtn.addEventListener("click", () => {
+          const queue = buildSetQueueForDay(day);
+          const idx = state.activeSetIndexByDay[day.id] || 0;
+          if (idx <= 0) return;
+          const prevIdx = idx - 1;
+          const prevSet = queue[prevIdx];
+          if (prevSet) {
+            setLoggedStatus(prevSet.itemId, prevSet.setIndex, prevSet.totalSets, false);
+          }
+          stopWorkoutTimer();
+          state.activeSetIndexByDay[day.id] = prevIdx;
+          saveState();
+          renderApp();
+        });
+      }
+
+      const reviewPrevBtn = document.getElementById("wk-review-prev-btn");
+      if (reviewPrevBtn) {
+        reviewPrevBtn.addEventListener("click", () => {
+          const queue = buildSetQueueForDay(day);
+          const prevIdx = Math.max(0, queue.length - 1);
+          const prevSet = queue[prevIdx];
+          if (prevSet) {
+            setLoggedStatus(prevSet.itemId, prevSet.setIndex, prevSet.totalSets, false);
+          }
+          state.activeSetIndexByDay[day.id] = prevIdx;
+          saveState();
+          renderApp();
+        });
+      }
+
+      const restartDayBtn = document.getElementById("wk-restart-day-btn");
+      if (restartDayBtn) {
+        restartDayBtn.addEventListener("click", () => {
+          day.sections.forEach((s) => {
+            s.items.forEach((it) => {
+              delete state.completedItems[it.id];
+              delete state.loggedSets[it.id];
+            });
+          });
+          state.activeSetIndexByDay[day.id] = 0;
+          saveState();
+          renderApp();
+        });
+      }
+
+      const wkTimerToggle = document.getElementById("wk-timer-toggle");
+      if (wkTimerToggle) {
+        wkTimerToggle.addEventListener("click", toggleWorkoutTimer);
+      }
+
+      document.querySelectorAll(".wk-preset-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sec = parseInt(btn.dataset.preset, 10);
+          setWorkoutTimer(sec, true);
+        });
+      });
+
+      // Checklist events (Day Focus & Full Week)
+      document.querySelectorAll("[data-toggle-item]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.toggleItem;
+          const next = !state.completedItems[id];
+          if (next) {
+            state.completedItems[id] = true;
+          } else {
+            delete state.completedItems[id];
+            delete state.loggedSets[id];
+          }
+          // Sync active workout pointer for current day
+          const queue = buildSetQueueForDay(day);
+          const firstUnlogged = queue.findIndex((s) => !isSetLogged(s.itemId, s.setIndex));
+          state.activeSetIndexByDay[day.id] = firstUnlogged >= 0 ? firstUnlogged : queue.length;
+          saveState();
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll("[data-expand-item]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.expandItem;
+          state.expandedItems[id] = !state.expandedItems[id];
+          saveState();
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll("[data-timer-sec]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sec = parseInt(btn.dataset.timerSec, 10);
+          const name = btn.dataset.timerName;
+          launchExerciseTimer(sec, name);
+        });
+      });
+
+      document.querySelectorAll("[data-jump-day]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.selectedDayId = btn.dataset.jumpDay;
+          state.activeView = "workout";
+          saveState();
+          renderApp();
+        });
+      });
+    }
+
+    function renderApp() {
+      renderChrome();
+      const day = DAYS.find((d) => d.id === state.selectedDayId) || DAYS[0];
+      const container = document.getElementById("app-content");
+      if (state.activeView === "workout") {
+        container.innerHTML = renderWorkoutView(day);
+      } else if (state.activeView === "day") {
+        container.innerHTML = renderDayFocusView(day);
+      } else {
+        container.innerHTML = renderFullWeekView();
+      }
+      bindContentEvents(day);
+    }
+
+    // View tab switching
+    document.querySelectorAll(".view-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        stopWorkoutTimer();
+        state.activeView = btn.dataset.view;
+        saveState();
+        renderApp();
+      });
+    });
+
+    // Reset week checkmarks
+    document.getElementById("reset-week-btn").addEventListener("click", () => {
+      stopWorkoutTimer();
+      state.completedItems = {};
+      state.loggedSets = {};
+      state.activeSetIndexByDay = {};
+      saveState();
+      renderApp();
+      showToast("Week checkmarks reset (grades & weights kept)");
+    });
+
+    // Settings Modal Logic
+    function populateSelectOptions(selectEl, options, currentVal) {
+      selectEl.innerHTML = options.map((opt) => `
+        <option value="${escapeHtml(opt)}" ${opt === currentVal ? "selected" : ""}>
+          ${opt || "Not set"}
+        </option>
+      `).join("");
+    }
+
+    function openSettingsModal() {
+      const g = state.profile.grades;
+      populateSelectOptions(document.getElementById("grade-boulder-onsight"), BOULDER_GRADES, g.boulderOnsight);
+      populateSelectOptions(document.getElementById("grade-boulder-redpoint"), BOULDER_GRADES, g.boulderRedpoint);
+      populateSelectOptions(document.getElementById("grade-boulder-pb"), BOULDER_GRADES, g.boulderPb);
+      populateSelectOptions(document.getElementById("grade-rope-onsight"), ROPE_GRADES, g.ropeOnsight);
+      populateSelectOptions(document.getElementById("grade-rope-redpoint"), ROPE_GRADES, g.ropeRedpoint);
+      populateSelectOptions(document.getElementById("grade-rope-pb"), ROPE_GRADES, g.ropePb);
+
+      const grid = document.getElementById("weights-form-grid");
+      grid.innerHTML = WEIGHT_FIELDS.map((f) => `
+        <div class="bg-slate-950/70 p-3 rounded-xl border border-slate-800">
+          <label class="block text-[11px] font-semibold text-slate-300 mb-1">${escapeHtml(f.label)}</label>
+          <input
+            type="text"
+            data-weight-key="${f.key}"
+            value="${escapeHtml(state.profile.weights[f.key] || "")}"
+            placeholder="${escapeHtml(f.placeholder)}"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+          />
+        </div>
+      `).join("");
+
+      renderProgressionLog();
+      document.getElementById("settings-modal").classList.remove("hidden");
+    }
+
+    function renderProgressionLog() {
+      const list = document.getElementById("progression-log-list");
+      const countEl = document.getElementById("progression-count");
+      const logs = state.profile.progressionLog || [];
+      countEl.textContent = `${logs.length} ${logs.length === 1 ? "entry" : "entries"}`;
+      if (!logs.length) {
+        list.innerHTML = `<div class="text-slate-500 italic py-2">No benchmark changes logged yet. Updates appear here automatically when you save new grades or weights.</div>`;
+        return;
+      }
+      list.innerHTML = logs.slice().reverse().map((entry) => `
+        <div class="bg-slate-950/80 border border-slate-800 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+          <span class="text-slate-200">${escapeHtml(entry.summary)}</span>
+          <span class="text-[10px] text-slate-500 shrink-0">${escapeHtml(entry.date)}</span>
+        </div>
+      `).join("");
+    }
+
+    document.getElementById("open-settings-btn").addEventListener("click", openSettingsModal);
+    document.getElementById("close-settings-btn").addEventListener("click", () => {
+      document.getElementById("settings-modal").classList.add("hidden");
+    });
+
+    document.getElementById("save-settings-btn").addEventListener("click", () => {
+      const oldGrades = { ...state.profile.grades };
+      const oldWeights = { ...state.profile.weights };
+
+      const newGrades = {
+        boulderOnsight: document.getElementById("grade-boulder-onsight").value,
+        boulderRedpoint: document.getElementById("grade-boulder-redpoint").value,
+        boulderPb: document.getElementById("grade-boulder-pb").value,
+        ropeOnsight: document.getElementById("grade-rope-onsight").value,
+        ropeRedpoint: document.getElementById("grade-rope-redpoint").value,
+        ropePb: document.getElementById("grade-rope-pb").value
+      };
+
+      const newWeights = {};
+      document.querySelectorAll("[data-weight-key]").forEach((inp) => {
+        newWeights[inp.dataset.weightKey] = inp.value.trim();
+      });
+
+      const changes = [];
+      const gradeLabels = {
+        boulderOnsight: "Boulder Onsight",
+        boulderRedpoint: "Boulder Redpoint",
+        boulderPb: "Boulder PB",
+        ropeOnsight: "Rope Onsight",
+        ropeRedpoint: "Rope Redpoint",
+        ropePb: "Rope PB"
+      };
+      Object.keys(newGrades).forEach((k) => {
+        if (newGrades[k] && newGrades[k] !== oldGrades[k]) {
+          changes.push(`${gradeLabels[k]}: ${newGrades[k]}`);
+        }
+      });
+      WEIGHT_FIELDS.forEach((f) => {
+        if (newWeights[f.key] && newWeights[f.key] !== (oldWeights[f.key] || "")) {
+          changes.push(`${f.label}: ${newWeights[f.key]}`);
+        }
+      });
+
+      if (changes.length > 0) {
+        const todayStr = new Date().toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+        state.profile.progressionLog.push({
+          date: todayStr,
+          summary: changes.join(" • ")
+        });
+      }
+
+      state.profile.grades = newGrades;
+      state.profile.weights = newWeights;
+      saveState();
+      renderProgressionLog();
+      renderApp();
+      document.getElementById("settings-modal").classList.add("hidden");
+      showToast("Grades & working weights saved!");
+    });
+
+    // Export / Import JSON Backup
+    document.getElementById("export-backup-btn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const stamp = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `climb-log-backup-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("Backup JSON downloaded!");
+    });
+
+    document.getElementById("import-backup-input").addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const imported = JSON.parse(ev.target.result);
+          if (!imported || typeof imported !== "object") throw new Error("Invalid file");
+          state = {
+            ...defaultState(),
+            ...imported,
+            selectedDayId: getTodayId(),
+            profile: {
+              grades: { ...defaultState().profile.grades, ...(imported.profile?.grades || {}) },
+              weights: { ...(imported.profile?.weights || {}) },
+              progressionLog: Array.isArray(imported.profile?.progressionLog) ? imported.profile.progressionLog : []
+            }
+          };
+          saveState();
+          openSettingsModal();
+          renderApp();
+          showToast("Backup restored successfully!");
+        } catch (err) {
+          showToast("Invalid backup JSON file");
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    // Initial boot
+    renderApp();
+  </script>
+</body>
+</html>
